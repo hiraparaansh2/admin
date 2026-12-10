@@ -1,4 +1,7 @@
 import 'package:admin/dashboard.dart';
+import 'package:admin/services/admin_api.dart';
+import 'package:admin/services/api_error.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 // ignore: camel_case_types
@@ -13,9 +16,8 @@ class loginpage extends StatefulWidget {
 class _loginpageState extends State<loginpage> {
   final TextEditingController emailcontroller = TextEditingController();
   final TextEditingController passwordcontroller = TextEditingController();
-  final String email = 'admin@gmail.com';
-  final String password = '123456';
   bool obscurePassword = true;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -24,22 +26,58 @@ class _loginpageState extends State<loginpage> {
     super.dispose();
   }
 
-  void handlelogin() {
-    final enteredEmail = emailcontroller.text.trim().toLowerCase();
-    final enteredPassword = passwordcontroller.text.trim();
+  void showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message), backgroundColor: Colors.red));
+  }
 
-    if (enteredEmail == email && enteredPassword == password) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => dashboard()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("invalid admin..."),
-        ),
-      );
+  /// 1. Firebase checks email + password.  2. The backend confirms the account has role ADMIN.
+  /// Admin accounts are normal HerHealth accounts promoted with make-admin.ps1 (see HOW_TO_RUN.md).
+  Future<void> handlelogin() async {
+    final enteredEmail = emailcontroller.text.trim();
+    final enteredPassword = passwordcontroller.text;
+    if (enteredEmail.isEmpty || enteredPassword.isEmpty) {
+      showMessage('Enter your email and password.');
+      return;
+    }
+
+    setState(() => loading = true);
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(email: enteredEmail, password: enteredPassword);
+      // Creates the backend account on first login (as a normal user) and returns the current role.
+      final me = await AdminApi.syncLogin();
+      if (!me.isAdmin) {
+        await FirebaseAuth.instance.signOut();
+        showMessage(me.status != 'ACTIVE'
+            ? 'This account is suspended.'
+            : 'This account is not an admin yet. Ask the server owner to run make-admin for ${me.email ?? enteredEmail}, then log in again.');
+        return;
+      }
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const dashboard()));
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'invalid-email':
+          showMessage('Please enter a valid email address.');
+        case 'invalid-credential':
+        case 'user-not-found':
+        case 'wrong-password':
+          showMessage('Invalid email or password.');
+        case 'too-many-requests':
+          showMessage('Too many attempts. Please try again later.');
+        case 'network-request-failed':
+          showMessage('Please check your internet connection.');
+        default:
+          showMessage('Login failed. Please try again.');
+      }
+    } catch (e) {
+      await FirebaseAuth.instance.signOut();
+      final status = apiErrorStatus(e);
+      showMessage(status == 403 ? 'This account is suspended.' : apiErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -141,6 +179,7 @@ class _loginpageState extends State<loginpage> {
                             TextField(
                               controller: passwordcontroller,
                               obscureText: obscurePassword,
+                              onSubmitted: (_) => loading ? null : handlelogin(),
                               decoration: InputDecoration(
                                 hintText: "Password",
                                 prefixIcon: const Icon(Icons.vpn_key_outlined, color: Colors.purple),
@@ -182,15 +221,21 @@ class _loginpageState extends State<loginpage> {
                                   ),
                                   elevation: 3,
                                 ),
-                                onPressed: handlelogin,
-                                child: const Text(
-                                  "login",
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
+                                onPressed: loading ? null : handlelogin,
+                                child: loading
+                                    ? const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                      )
+                                    : const Text(
+                                        "login",
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
                               ),
                             ),
                           ],

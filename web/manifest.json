@@ -1,12 +1,12 @@
 {
-    "name": "admin",
-    "short_name": "admin",
+    "name": "HerHealth Admin",
+    "short_name": "HH Admin",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "description": "HerHealth admin panel",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

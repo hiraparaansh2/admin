@@ -1,9 +1,12 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:admin/colors.dart';
+import 'package:admin/services/admin_api.dart';
+import 'package:admin/services/api_error.dart';
+import 'package:admin/services/models.dart';
+import 'package:admin/widgets/common.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:image_picker/image_picker.dart';
 
+/// App-wide settings stored on the backend (GET /api/settings is public, so the app can show them).
 class setting extends StatefulWidget {
   const setting({super.key});
 
@@ -11,748 +14,225 @@ class setting extends StatefulWidget {
   State<setting> createState() => settingstate();
 }
 
+class _Field {
+  final String key;
+  final String label;
+  final int lines;
+  final int maxLength;
+  const _Field(this.key, this.label, {this.lines = 1, this.maxLength = 200});
+}
+
+class _Section {
+  final String title;
+  final IconData icon;
+  final List<_Field> fields;
+  const _Section(this.title, this.icon, this.fields);
+}
+
 class settingstate extends State<setting> {
-  int selectedtab = 2;
-
-  final TextEditingController appnamecontroller = TextEditingController();
-  final TextEditingController contactemailcontroller = TextEditingController();
-  final TextEditingController contactphonecontroller = TextEditingController();
-
-  final TextEditingController adminnamecontroller = TextEditingController();
-  final TextEditingController adminemailcontroller = TextEditingController();
-  final TextEditingController adminrolecontroller = TextEditingController();
-
-  final TextEditingController titlecontroller = TextEditingController();
-  final TextEditingController taglinecontroller = TextEditingController();
-  final TextEditingController onbrdtitlecontroller = TextEditingController();
-  final TextEditingController onbrdsubcontroller = TextEditingController();
-
-  final TextEditingController privacycontroller = TextEditingController();
-  final TextEditingController termscontroller = TextEditingController();
-  final TextEditingController helpcontroller = TextEditingController();
-  final TextEditingController apikeycontroller = TextEditingController();
-
-  bool pushnotifications = true;
-  bool emailnotifications = true;
-  bool smsalerts = false;
-  bool doctorbookingalerts = true;
-  bool twowayauth = true;
-
-  XFile? _logoFile;
-  final ImagePicker _picker = ImagePicker();
-
-  final List<Map<String, dynamic>> submenus = [
-    {'title': 'General Settings', 'index': 0},
-    {'title': 'Profile Settings', 'index': 1},
-    {'title': 'Onboarding & Splash', 'index': 2},
-    {'title': 'Notification Settings', 'index': 3},
-    {'title': 'Privacy Policy', 'index': 4},
-    {'title': 'Terms & Conditions', 'index': 5},
-    {'title': 'Help & Support Content', 'index': 6},
-    {'title': 'Security & API Access', 'index': 7},
+  static const sections = [
+    _Section('General', Icons.tune, [
+      _Field('app_name', 'Application name', maxLength: 100),
+      _Field('support_email', 'Support email address', maxLength: 150),
+      _Field('support_phone', 'Support contact number', maxLength: 30),
+    ]),
+    _Section('Privacy policy', Icons.privacy_tip_outlined, [
+      _Field('privacy_policy', 'Privacy policy text', lines: 12, maxLength: 20000),
+    ]),
+    _Section('Terms & conditions', Icons.gavel, [
+      _Field('terms', 'Terms & conditions text', lines: 12, maxLength: 20000),
+    ]),
+    _Section('Help & support', Icons.help_outline, [
+      _Field('help_text', 'Help & support text', lines: 8, maxLength: 5000),
+    ]),
   ];
+
+  final controllers = <String, TextEditingController>{
+    for (final s in sections)
+      for (final f in s.fields) f.key: TextEditingController(),
+  };
+
+  int selected = 0;
+  bool loading = true;
+  bool saving = false;
+  String? error;
+  CurrentUser? me;
 
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    load();
   }
 
-  Future<void> _loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      appnamecontroller.text = prefs.getString('appname') ?? 'DocHealth';
-      contactemailcontroller.text = prefs.getString('contactemail') ?? 'admin@dochealth.com';
-      contactphonecontroller.text = prefs.getString('contactphone') ?? '+91 9876543210';
-
-      adminnamecontroller.text = prefs.getString('adminname') ?? 'Ansh Hirapara';
-      adminemailcontroller.text = prefs.getString('adminemail') ?? 'ansh@gmail.com';
-      adminrolecontroller.text = prefs.getString('adminrole') ?? 'Super Administrator';
-
-      titlecontroller.text = prefs.getString('title') ?? 'DocHealth';
-      taglinecontroller.text = prefs.getString('tagline') ?? 'Care • Consult • Connect';
-      onbrdtitlecontroller.text = prefs.getString('onbrdtitle') ?? 'Your Health, Our Priority.';
-      onbrdsubcontroller.text = prefs.getString('onbrdsub') ?? 'A safe and supportive space for every woman.';
-
-      privacycontroller.text = prefs.getString('privacy') ??
-          'Privacy Policy and data compliance consider the standard protocols including secure storage of medical records, prescription data encryption, and confidential consultations across all connected health networks.';
-      termscontroller.text = prefs.getString('terms') ??
-          'Terms & Conditions specify user consent, doctor availability timelines, refund policies for canceled appointments, and service scope across all departments.';
-      helpcontroller.text = prefs.getString('help') ??
-          'For customer support, reach out to help@dochealth.com or initiate a live chat ticket under Complaints & Support section.';
-      apikeycontroller.text = prefs.getString('apikey') ?? 'rzp_live_9a87bcd8234ff1289c0';
-
-      pushnotifications = prefs.getBool('pushnotifications') ?? true;
-      emailnotifications = prefs.getBool('emailnotifications') ?? true;
-      smsalerts = prefs.getBool('smsalerts') ?? false;
-      doctorbookingalerts = prefs.getBool('doctorbookingalerts') ?? true;
-      twowayauth = prefs.getBool('twowayauth') ?? true;
-
-      String? logoPath = prefs.getString('logoPath');
-      if (logoPath != null && logoPath.isNotEmpty) {
-        _logoFile = XFile(logoPath);
-      }
-    });
-  }
-
-  void showmessage(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: Colors.purple,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void discardallchanges() {
-
-
-    _loadSettings();
-    showmessage('Changes discarded and reloaded');
-  }
-
-  Future<void> saveallconfigurations() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    await prefs.setString('appname', appnamecontroller.text);
-    await prefs.setString('contactemail', contactemailcontroller.text);
-    await prefs.setString('contactphone', contactphonecontroller.text);
-
-    await prefs.setString('adminname', adminnamecontroller.text);
-    await prefs.setString('adminemail', adminemailcontroller.text);
-    await prefs.setString('adminrole', adminrolecontroller.text);
-
-    await prefs.setString('title', titlecontroller.text);
-    await prefs.setString('tagline', taglinecontroller.text);
-    await prefs.setString('onbrdtitle', onbrdtitlecontroller.text);
-    await prefs.setString('onbrdsub', onbrdsubcontroller.text);
-
-    await prefs.setString('privacy', privacycontroller.text);
-    await prefs.setString('terms', termscontroller.text);
-    await prefs.setString('help', helpcontroller.text);
-    await prefs.setString('apikey', apikeycontroller.text);
-
-    await prefs.setBool('pushnotifications', pushnotifications);
-    await prefs.setBool('emailnotifications', emailnotifications);
-    await prefs.setBool('smsalerts', smsalerts);
-    await prefs.setBool('doctorbookingalerts', doctorbookingalerts);
-    await prefs.setBool('twowayauth', twowayauth);
-
-    if (_logoFile != null) {
-      await prefs.setString('logoPath', _logoFile!.path);
-    } else {
-      await prefs.remove('logoPath');
+  @override
+  void dispose() {
+    for (final c in controllers.values) {
+      c.dispose();
     }
-
-    showmessage('Configurations saved successfully');
+    super.dispose();
   }
 
-  Future<void> _pickImage() async {
+  Future<void> load() async {
+    setState(() {
+      loading = true;
+      error = null;
+    });
     try {
-      final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-      if (image != null) {
-        setState(() {
-          _logoFile = image;
-        });
-        showmessage('Logo updated');
-      }
+      final results = await Future.wait([AdminApi.settings(), AdminApi.me()]);
+      final values = results[0] as Map<String, String>;
+      if (!mounted) return;
+      setState(() {
+        for (final e in controllers.entries) {
+          e.value.text = values[e.key] ?? '';
+        }
+        me = results[1] as CurrentUser;
+        loading = false;
+      });
     } catch (e) {
-      showmessage('Failed to pick image: $e');
+      if (mounted) {
+        setState(() {
+          error = apiErrorMessage(e);
+          loading = false;
+        });
+      }
     }
   }
 
-  void _removeLogo() {
-    setState(() {
-      _logoFile = null;
-    });
-    showmessage('Logo removed');
-  }
-
-  Widget inputfield(String label, TextEditingController controller, {int maxlines = 1}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.black87),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          maxLines: maxlines,
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: Colors.grey.shade50,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Colors.purple, width: 1.5),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget generalview() {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.purple.shade100),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'General Application Settings',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple),
-            ),
-            const SizedBox(height: 16),
-            inputfield('Application Name', appnamecontroller),
-            const SizedBox(height: 14),
-            inputfield('Support Email Address', contactemailcontroller),
-            const SizedBox(height: 14),
-            inputfield('Support Contact Number', contactphonecontroller),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget profileview() {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.purple.shade100),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Admin Profile Information',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple),
-            ),
-            const SizedBox(height: 16),
-            inputfield('Full Name', adminnamecontroller),
-            const SizedBox(height: 14),
-            inputfield('Email Address', adminemailcontroller),
-            const SizedBox(height: 14),
-            inputfield('Role', adminrolecontroller),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget onboardingsplashview() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 4,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Splash Screen Screen', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 12),
-                const Text('Logo Upload', style: TextStyle(color: Colors.black54, fontSize: 13)),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.purple.shade50.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.purple.shade100,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: _logoFile != null
-                            ? (kIsWeb
-                                ? Image.network(_logoFile!.path, fit: BoxFit.cover)
-                                : Image.file(File(_logoFile!.path), fit: BoxFit.cover))
-                            : const Icon(Icons.local_hospital_rounded, color: Colors.purple, size: 26),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(titlecontroller.text.isNotEmpty ? titlecontroller.text : 'DocHealth',
-                              style: const TextStyle(fontWeight: FontWeight.bold)),
-                          Text(_logoFile != null ? 'Custom logo selected' : 'Default logo, 1 image',
-                              style: const TextStyle(color: Colors.black45, fontSize: 11)),
-                        ],
-                      )
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.purple,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
-                      onPressed: _pickImage,
-                      child: const Text('Change Logo', style: TextStyle(fontSize: 12)),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        side: const BorderSide(color: Colors.redAccent),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                      ),
-                      onPressed: _removeLogo,
-                      child: const Text('Remove', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                const Text('Taglines', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 10),
-                inputfield('Title Text', titlecontroller),
-                const SizedBox(height: 10),
-                inputfield('Tagline', taglinecontroller),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          flex: 4,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('On-Boarding Screen', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 12),
-                Container(
-                  height: 120,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.purple.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.health_and_safety_rounded, color: Colors.purple.shade400, size: 40),
-                        const SizedBox(height: 6),
-                        const Text('Doctor Preview Banner', style: TextStyle(fontSize: 12, color: Colors.purple)),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                inputfield('Title Text', onbrdtitlecontroller),
-                const SizedBox(height: 10),
-                inputfield('Subtitle Text', onbrdsubcontroller, maxlines: 3),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.purple,
-                      side: const BorderSide(color: Colors.purple),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                    ),
-                    onPressed: () => showmessage('New onboarding slide functionality can be added here'),
-                    child: const Text('Add Slide'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          flex: 4,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Privacy Policy & Terms', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.purple.shade50.withOpacity(0.4),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.format_bold_rounded, size: 18),
-                        onPressed: () => showmessage('Rich text formatting would apply here'),
-                      ),
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.format_italic_rounded, size: 18),
-                        onPressed: () => showmessage('Rich text formatting would apply here'),
-                      ),
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.format_underlined_rounded, size: 18),
-                        onPressed: () => showmessage('Rich text formatting would apply here'),
-                      ),
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.strikethrough_s_rounded, size: 18),
-                        onPressed: () => showmessage('Rich text formatting would apply here'),
-                      ),
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(Icons.format_list_bulleted_rounded, size: 18),
-                        onPressed: () => showmessage('Rich text formatting would apply here'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: privacycontroller,
-                  maxLines: 12,
-                  style: const TextStyle(fontSize: 12, height: 1.4),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.grey.shade50,
-                    contentPadding: const EdgeInsets.all(12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    focusedBorder: const OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.purple),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget notificationview() {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.purple.shade100),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Notification Preferences',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple),
-            ),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              activeColor: Colors.purple,
-              title: const Text('Push Notifications'),
-              subtitle: const Text('Enable alerts on mobile device directly'),
-              value: pushnotifications,
-              onChanged: (val) {
-                setState(() {
-                  pushnotifications = val;
-                });
-              },
-            ),
-            SwitchListTile(
-              activeColor: Colors.purple,
-              title: const Text('Email Notifications'),
-              subtitle: const Text('Send summary emails for new reports'),
-              value: emailnotifications,
-              onChanged: (val) {
-                setState(() {
-                  emailnotifications = val;
-                });
-              },
-            ),
-            SwitchListTile(
-              activeColor: Colors.purple,
-              title: const Text('SMS Reminders'),
-              subtitle: const Text('Deliver text messages for doctor appointments'),
-              value: smsalerts,
-              onChanged: (val) {
-                setState(() {
-                  smsalerts = val;
-                });
-              },
-            ),
-            SwitchListTile(
-              activeColor: Colors.purple,
-              title: const Text('Doctor Booking Alerts'),
-              subtitle: const Text('Notify doctors instantly when booked'),
-              value: doctorbookingalerts,
-              onChanged: (val) {
-                setState(() {
-                  doctorbookingalerts = val;
-                });
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget policydocview(String heading, TextEditingController ctrl) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.purple.shade100),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              heading,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: ctrl,
-              maxLines: 10,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.grey.shade50,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
-                focusedBorder: const OutlineInputBorder(
-                  borderSide: BorderSide(color: Colors.purple),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget securityview() {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.purple.shade100),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Security & Payment Gateway Credentials',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple),
-            ),
-            const SizedBox(height: 16),
-            inputfield('Razorpay API Key', apikeycontroller),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              activeColor: Colors.purple,
-              title: const Text('Two-Factor Authentication (2FA)'),
-              subtitle: const Text('Require OTP for all administrative logins'),
-              value: twowayauth,
-              onChanged: (val) {
-                setState(() {
-                  twowayauth = val;
-                });
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget rendertabview(int index) {
-    switch (index) {
-      case 0:
-        return generalview();
-      case 1:
-        return profileview();
-      case 2:
-        return onboardingsplashview();
-      case 3:
-        return notificationview();
-      case 4:
-        return policydocview('Privacy Policy Settings', privacycontroller);
-      case 5:
-        return policydocview('Terms & Conditions Settings', termscontroller);
-      case 6:
-        return policydocview('Help & Support Documentation', helpcontroller);
-      case 7:
-        return securityview();
-      default:
-        return onboardingsplashview();
+  Future<void> save() async {
+    setState(() => saving = true);
+    try {
+      await AdminApi.saveSettings({for (final e in controllers.entries) e.key: e.value.text.trim()});
+      if (mounted) showSnack(context, 'Settings saved.');
+    } catch (e) {
+      if (mounted) showSnack(context, apiErrorMessage(e), error: true);
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFAF7FC),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'App Settings',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.black87),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Manage system configurations, policies, notifications, and onboarding content.',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 210,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: submenus.map((item) {
-                        final bool isselected = selectedtab == item['index'];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () {
-                            setState(() {
-                              selectedtab = item['index'] as int;
-                            });
-                          },
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: isselected ? Colors.purple : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    item['title'] as String,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: isselected ? FontWeight.w600 : FontWeight.normal,
-                                      color: isselected ? Colors.white : Colors.black87,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: rendertabview(selectedtab),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.black87,
-                    side: BorderSide(color: Colors.grey.shade400),
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: discardallchanges,
-                  child: const Text('Discard Changes'),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.purple,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: saveallconfigurations,
-                  child: const Text('Save Configurations'),
-                ),
-              ],
+    if (loading) return const Loading();
+    if (error != null) return ErrorState(message: error!, onRetry: load);
+
+    final isWide = MediaQuery.of(context).size.width > 900;
+    final menu = [
+      for (var i = 0; i < sections.length; i++) menuItem(i, sections[i].title, sections[i].icon),
+      menuItem(sections.length, 'Admin profile', Icons.person_outline),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        SectionHeader(
+          title: 'App Settings',
+          subtitle: 'Shown to users in the HerHealth app.',
+          actions: [
+            OutlinedButton(onPressed: saving ? null : load, child: const Text('Discard changes')),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: colors.purple),
+              onPressed: saving ? null : save,
+              icon: saving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.save),
+              label: const Text('Save settings'),
             ),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: isWide
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 220, child: Card(child: Column(children: menu))),
+                  const SizedBox(width: 16),
+                  Expanded(child: body()),
+                ])
+              : Column(children: [
+                  SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+                    for (var i = 0; i <= sections.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(i < sections.length ? sections[i].title : 'Admin profile'),
+                          selected: selected == i,
+                          selectedColor: colors.purple100,
+                          onSelected: (_) => setState(() => selected = i),
+                        ),
+                      ),
+                  ])),
+                  const SizedBox(height: 12),
+                  body(),
+                ]),
+        ),
+      ],
+    );
+  }
+
+  Widget menuItem(int index, String title, IconData icon) {
+    final isSelected = selected == index;
+    return ListTile(
+      selected: isSelected,
+      selectedTileColor: colors.purple,
+      selectedColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      leading: Icon(icon),
+      title: Text(title),
+      onTap: () => setState(() => selected = index),
+    );
+  }
+
+  Widget body() {
+    if (selected >= sections.length) return profile();
+    final section = sections[selected];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(section.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: colors.purple)),
+          const SizedBox(height: 16),
+          for (final f in section.fields) ...[
+            TextField(
+              controller: controllers[f.key],
+              maxLines: f.lines,
+              maxLength: f.maxLength,
+              decoration: InputDecoration(labelText: f.label, alignLabelWithHint: true, border: const OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget profile() {
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Admin profile', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: colors.purple)),
+          const SizedBox(height: 12),
+          ListTile(leading: const Icon(Icons.person), title: const Text('Name'), subtitle: Text(me?.name ?? '-')),
+          ListTile(
+              leading: const Icon(Icons.email),
+              title: const Text('Email'),
+              subtitle: Text(me?.email ?? firebaseUser?.email ?? '-')),
+          ListTile(leading: const Icon(Icons.verified_user), title: const Text('Role'), subtitle: Text(prettyEnum(me?.role ?? ''))),
+          const SizedBox(height: 8),
+          if (firebaseUser?.email != null)
+            OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  await FirebaseAuth.instance.sendPasswordResetEmail(email: firebaseUser!.email!);
+                  if (mounted) showSnack(context, 'Password reset email sent to ${firebaseUser.email}.');
+                } catch (e) {
+                  if (mounted) showSnack(context, 'Could not send reset email: $e', error: true);
+                }
+              },
+              icon: const Icon(Icons.lock_reset),
+              label: const Text('Send password reset email'),
+            ),
+        ]),
       ),
     );
   }
