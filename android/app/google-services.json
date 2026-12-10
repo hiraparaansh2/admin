@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "460890582542",
+    "project_id": "herhealth-87b6b",
+    "storage_bucket": "herhealth-87b6b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:460890582542:android:46d25c2b14153a4ca3565f",
+        "android_client_info": {
+          "package_name": "com.example.herhealth"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxKBp_39SvANzg8JPuDD6l3jhftz6ZPC0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
