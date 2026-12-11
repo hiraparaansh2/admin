@@ -1,47 +1,10 @@
 {
   "project_info": {
     "project_number": "460890582542",
-    "firebase_url": "https://herhealth-87b6b-default-rtdb.firebaseio.com",
     "project_id": "herhealth-87b6b",
     "storage_bucket": "herhealth-87b6b.firebasestorage.app"
   },
   "client": [
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:460890582542:android:ddee9e60238b496ca3565f",
-        "android_client_info": {
-          "package_name": "com.example.admin"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "460890582542-cdtm7al05jpe0n0e30dq17d3tef5mv6h.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCxKBp_39SvANzg8JPuDD6l3jhftz6ZPC0"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "460890582542-cdtm7al05jpe0n0e30dq17d3tef5mv6h.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "460890582542-idbg8pds38tsa3tbt22mjtljpt629dof.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.herhealth"
-              }
-            }
-          ]
-        }
-      }
-    },
     {
       "client_info": {
         "mobilesdk_app_id": "1:460890582542:android:46d25c2b14153a4ca3565f",
@@ -49,12 +12,7 @@
           "package_name": "com.example.herhealth"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "460890582542-cdtm7al05jpe0n0e30dq17d3tef5mv6h.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
           "current_key": "AIzaSyCxKBp_39SvANzg8JPuDD6l3jhftz6ZPC0"
@@ -62,19 +20,7 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "460890582542-cdtm7al05jpe0n0e30dq17d3tef5mv6h.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "460890582542-idbg8pds38tsa3tbt22mjtljpt629dof.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.herhealth"
-              }
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
