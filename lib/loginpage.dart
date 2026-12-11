@@ -1,4 +1,8 @@
 import 'package:admin/dashboard.dart';
+import 'package:admin/services/api_service.dart';
+import 'package:admin/services/session.dart';
+import 'package:admin/widgets/common.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 // ignore: camel_case_types
@@ -13,9 +17,8 @@ class loginpage extends StatefulWidget {
 class _loginpageState extends State<loginpage> {
   final TextEditingController emailcontroller = TextEditingController();
   final TextEditingController passwordcontroller = TextEditingController();
-  final String email = 'admin@gmail.com';
-  final String password = '123456';
   bool obscurePassword = true;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -24,22 +27,60 @@ class _loginpageState extends State<loginpage> {
     super.dispose();
   }
 
-  void handlelogin() {
-    final enteredEmail = emailcontroller.text.trim().toLowerCase();
-    final enteredPassword = passwordcontroller.text.trim();
+  /// 1. Firebase checks the email and password.
+  /// 2. The backend checks the Firebase token and answers with the role.
+  ///    Only an account whose role is ADMIN gets in (see services/session.dart).
+  Future<void> handlelogin() async {
+    final enteredEmail = emailcontroller.text.trim();
+    final enteredPassword = passwordcontroller.text;
+    if (enteredEmail.isEmpty || enteredPassword.isEmpty) {
+      showMessage(context, 'Enter your email and password.', error: true);
+      return;
+    }
 
-    if (enteredEmail == email && enteredPassword == password) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => dashboard()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("invalid admin..."),
-        ),
-      );
+    setState(() => loading = true);
+    try {
+      await Session.login(enteredEmail, enteredPassword);
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const dashboard()));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showMessage(context, e.message, error: true);
+      setState(() => loading = false);
+    }
+  }
+
+  Future<void> forgotPassword() async {
+    final address = emailcontroller.text.trim();
+    if (address.isEmpty) {
+      showMessage(context, 'Type your email address first.', error: true);
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: address);
+      if (mounted) showMessage(context, 'Password reset link sent to $address.');
+    } on FirebaseAuthException {
+      if (mounted) showMessage(context, 'Could not send the reset link.', error: true);
+    }
+  }
+
+  /// The address of the Spring Boot backend, e.g. http://localhost:8080
+  Future<void> editServerAddress() async {
+    final controller = TextEditingController(text: ApiService.serverUrl);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Backend server address'),
+        content: TextField(controller: controller, decoration: const InputDecoration(hintText: 'http://localhost:8080')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await ApiService.setServerUrl(controller.text);
+      if (mounted) setState(() {});
     }
   }
 
@@ -141,6 +182,7 @@ class _loginpageState extends State<loginpage> {
                             TextField(
                               controller: passwordcontroller,
                               obscureText: obscurePassword,
+                              onSubmitted: (_) => handlelogin(),
                               decoration: InputDecoration(
                                 hintText: "Password",
                                 prefixIcon: const Icon(Icons.vpn_key_outlined, color: Colors.purple),
@@ -182,9 +224,9 @@ class _loginpageState extends State<loginpage> {
                                   ),
                                   elevation: 3,
                                 ),
-                                onPressed: handlelogin,
-                                child: const Text(
-                                  "login",
+                                onPressed: loading ? null : handlelogin,
+                                child: Text(
+                                  loading ? "please wait..." : "login",
                                   style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
@@ -192,6 +234,13 @@ class _loginpageState extends State<loginpage> {
                                   ),
                                 ),
                               ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextButton(onPressed: forgotPassword, child: const Text('Forgot password?')),
+                            TextButton(
+                              onPressed: editServerAddress,
+                              child: Text('Server: ${ApiService.serverUrl}',
+                                  style: const TextStyle(fontSize: 12, color: Colors.grey)),
                             ),
                           ],
                         ),

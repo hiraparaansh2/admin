@@ -3,12 +3,17 @@ import 'package:admin/appointments.dart';
 import 'package:admin/categories.dart';
 import 'package:admin/complains.dart';
 import 'package:admin/dashboardview.dart';
+import 'package:admin/articles.dart';
+import 'package:admin/faqs.dart';
+import 'package:admin/stories.dart';
 import 'package:admin/feedback.dart';
+import 'package:admin/loginpage.dart';
 import 'package:admin/managedoctors.dart';
 import 'package:admin/patientmanagement.dart';
 import 'package:admin/payments.dart';
-import 'package:admin/prescriptions.dart';
+import 'package:admin/services/session.dart';
 import 'package:admin/settings.dart';
+import 'package:admin/widgets/common.dart';
 import 'package:flutter/material.dart';
 
 
@@ -42,8 +47,8 @@ class _dashboardState extends State<dashboard> {
       'index': 3,
     },
     {
-      'title': 'Patient Management',
-      'icon': Icons.receipt_long,
+      'title': 'Users',
+      'icon': Icons.people_outline,
       'index': 4,
     },
     {
@@ -57,26 +62,41 @@ class _dashboardState extends State<dashboard> {
       'index': 6,
     },
     {
-      'title': 'Complains & Support',
+      'title': 'Complaints & Support',
       'icon': Icons.rate_review_outlined,
       'index': 7,
     },
     {
       'title': 'Feedback & Rating',
-      'icon': Icons.help_center_outlined,
+      'icon': Icons.star_outline,
       'index': 8,
+    },
+    {
+      'title': 'FAQs',
+      'icon': Icons.help_center_outlined,
+      'index': 9,
+    },
+    {
+      'title': 'Health Articles',
+      'icon': Icons.article_outlined,
+      'index': 11,
+    },
+    {
+      'title': 'Community Stories',
+      'icon': Icons.forum_outlined,
+      'index': 12,
     },
     {
       'title': 'Settings',
       'icon': Icons.settings_outlined,
-      'index': 9,
+      'index': 10,
     },
   ];
 
   Widget openScreen(int index) {
     switch (index) {
       case 1:
-        return dashboardview();
+        return dashboardview(onOpen: (index) => setState(() => selectedMenu = index));
 
       case 2:
         return const categories();
@@ -100,104 +120,28 @@ class _dashboardState extends State<dashboard> {
         return const feedback();
 
       case 9:
+        return const faqs();
+
+      case 10:
         return const setting();
 
+      case 11:
+        return const articles();
+
+      case 12:
+        return const stories();
+
       default:
-        return _dashboardContent();
+        return const SizedBox();
     }
   }
 
-  Widget _dashboardContent() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Welcome to Admin Dashboard',
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          const Text(
-            'Manage your HerHealth application from here.',
-            style: TextStyle(
-              fontSize: 16,
-              color: Colors.grey,
-            ),
-          ),
-
-          const SizedBox(height: 25),
-          GridView.count(
-            crossAxisCount: 2,
-            crossAxisSpacing: 15,
-            mainAxisSpacing: 15,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              _dashboardCard(
-                'Doctors',
-                Icons.medical_services_outlined,
-                Colors.blue,
-              ),
-              _dashboardCard(
-                'Patients',
-                Icons.people_outline,
-                Colors.green,
-              ),
-              _dashboardCard(
-                'Appointments',
-                Icons.calendar_month,
-                Colors.orange,
-              ),
-              _dashboardCard(
-                'Payments',
-                Icons.payment,
-                Colors.purple,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dashboardCard(
-      String title,
-      IconData icon,
-      Color color,
-      ) {
-    return Card(
-      elevation: 3,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 40,
-              color: color,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _logout() async {
+    if (!await confirm(context, 'Logout?', 'You will need to log in again to use the admin panel.')) return;
+    await Session.logout();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+        context, MaterialPageRoute(builder: (context) => const loginpage()), (route) => false);
   }
 
   @override
@@ -211,6 +155,10 @@ class _dashboardState extends State<dashboard> {
             color: Colors.purple
           ),
         ),
+        actions: [
+          TextButton.icon(onPressed: _logout, icon: const Icon(Icons.logout), label: const Text('Logout')),
+          const SizedBox(width: 12),
+        ],
       ),
 
       drawer: Drawer(
@@ -226,9 +174,8 @@ class _dashboardState extends State<dashboard> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const CircleAvatar(
-                    backgroundImage:
-                    AssetImage('assets/images/person.jpg'),
-                    radius: 40,
+                    radius: 36,
+                    child: Icon(Icons.admin_panel_settings, size: 40),
                   ),
 
                   const SizedBox(width: 15),
@@ -238,21 +185,21 @@ class _dashboardState extends State<dashboard> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment:
                       CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
-                          'admin',
-                          style: TextStyle(
+                          Session.name,
+                          style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
                         ),
 
-                        SizedBox(height: 8),
+                        const SizedBox(height: 8),
 
                         Text(
-                          'admin@gmail.com',
-                          style: TextStyle(
+                          Session.email,
+                          style: const TextStyle(
                             fontSize: 14,
                             color: Colors.white,
                           ),
@@ -302,7 +249,8 @@ class _dashboardState extends State<dashboard> {
           ],
         ),
       ),
-      body: openScreen(selectedMenu),
+      // The key makes Flutter build a fresh screen when the menu changes
+      body: KeyedSubtree(key: ValueKey(selectedMenu), child: openScreen(selectedMenu)),
     );
   }
 }
