@@ -9,6 +9,8 @@ import 'package:admin/stories.dart';
 import 'package:admin/feedback.dart';
 import 'package:admin/loginpage.dart';
 import 'package:admin/managedoctors.dart';
+import 'package:admin/notification.dart';
+import 'package:admin/services/api_service.dart';
 import 'package:admin/patientmanagement.dart';
 import 'package:admin/payments.dart';
 import 'package:admin/services/session.dart';
@@ -27,6 +29,23 @@ class dashboard extends StatefulWidget {
 
 class _dashboardState extends State<dashboard> {
   int selectedMenu = 1;
+  int unreadNotifications = 0; // shown as a red number on the bell
+
+  @override
+  void initState() {
+    super.initState();
+    loadUnreadCount();
+  }
+
+  /// GET /api/notifications/unread-count
+  Future<void> loadUnreadCount() async {
+    try {
+      final data = await ApiService.get('notifications/unread-count');
+      if (mounted) setState(() => unreadNotifications = (data['unreadCount'] as num).toInt());
+    } catch (_) {
+      // the counter is only a hint; the Notifications page shows the real error
+    }
+  }
 
   final List<Map<String, dynamic>> menus = [
     {
@@ -67,7 +86,7 @@ class _dashboardState extends State<dashboard> {
       'index': 7,
     },
     {
-      'title': 'Feedback & Rating',
+      'title': 'Feedback & Ratings',
       'icon': Icons.star_outline,
       'index': 8,
     },
@@ -85,6 +104,11 @@ class _dashboardState extends State<dashboard> {
       'title': 'Community Stories',
       'icon': Icons.forum_outlined,
       'index': 12,
+    },
+    {
+      'title': 'Notifications',
+      'icon': Icons.notifications_outlined,
+      'index': 13,
     },
     {
       'title': 'Settings',
@@ -131,6 +155,12 @@ class _dashboardState extends State<dashboard> {
       case 12:
         return const stories();
 
+      case 13:
+        return notification(
+          onOpen: (index) => setState(() => selectedMenu = index),
+          onChanged: loadUnreadCount,
+        );
+
       default:
         return const SizedBox();
     }
@@ -149,13 +179,25 @@ class _dashboardState extends State<dashboard> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          menus[selectedMenu - 1]['title'],
+          menus.firstWhere((menu) => menu['index'] == selectedMenu)['title'],
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             color: Colors.purple
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () {
+              setState(() => selectedMenu = 13);
+              loadUnreadCount();
+            },
+            icon: Badge(
+              isLabelVisible: unreadNotifications > 0,
+              label: Text('$unreadNotifications'),
+              child: const Icon(Icons.notifications_outlined, color: Colors.purple),
+            ),
+          ),
           TextButton.icon(onPressed: _logout, icon: const Icon(Icons.logout), label: const Text('Logout')),
           const SizedBox(width: 12),
         ],

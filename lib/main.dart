@@ -8,9 +8,16 @@ import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // Firebase must be started exactly once. On Android the native side may already have
+  // started it (from google-services.json), and a hot restart runs main() again. A second
+  // start is the "[core/duplicate-app]" error, so an existing app is simply reused.
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    }
+  } on FirebaseException catch (e) {
+    if (e.code != 'duplicate-app') rethrow;
+  }
   await ApiService.init();
   runApp(const MyApp());
 }
